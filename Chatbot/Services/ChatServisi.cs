@@ -83,7 +83,7 @@ public class ChatServisi
     /// Cevabın parçaları geldikçe <paramref name="parcaGeldi"/> ile bildirilir (yazıyormuş gibi görünür).
     /// Hata veya iptal olursa kullanıcı mesajı geçmişten geri alınır; böylece geçmiş tutarlı kalır.
     /// </summary>
-    public async Task<ChatMesaji> MesajGonderAsync(string metin, IProgress<string> parcaGeldi, CancellationToken iptal)
+    public async Task<ChatMesaji> MesajGonderAsync(string metin, Action<string> parcaGeldi, CancellationToken iptal)
     {
         if (string.IsNullOrWhiteSpace(metin))
             throw new ChatException("Boş mesaj gönderilemez.");
@@ -107,7 +107,7 @@ public class ChatServisi
         }
     }
 
-    private async Task<string> IstekGonderAsync(IProgress<string> parcaGeldi, CancellationToken iptal)
+    private async Task<string> IstekGonderAsync(Action<string> parcaGeldi, CancellationToken iptal)
     {
         // 1) JSON gövdesi: sistem talimatı + son N mesaj (bağlam)
         var mesajlar = new List<object>();
@@ -155,7 +155,7 @@ public class ChatServisi
                     if (!string.IsNullOrEmpty(metin))
                     {
                         tamMetin.Append(metin);
-                        parcaGeldi?.Report(metin);
+                        parcaGeldi?.Invoke(metin); // await'ler arayüz bağlamına döndüğü için UI iş parçacığında çalışır
                     }
                 }
 
