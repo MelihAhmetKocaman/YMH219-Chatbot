@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Chatbot.Models;
 using Chatbot.Services;
+using Chatbot.Views;
 
 namespace Chatbot;
 
@@ -46,6 +47,7 @@ public class MainForm : Form
     private static readonly Color RenkHata = Color.Firebrick;
 
     private ChatServisi _servis;
+    private readonly MarkdownYazici _markdown;
     private CancellationTokenSource _iptalKaynagi;
     private readonly Stopwatch _sure = new Stopwatch();
 
@@ -53,10 +55,11 @@ public class MainForm : Form
     {
         Text = "YMH219 - LLM Sohbet Botu (Ollama)";
         Font = new Font("Segoe UI", 10F);
-        ClientSize = new Size(900, 640);
+        ClientSize = new Size(900, 720);
         MinimumSize = new Size(760, 480);
         StartPosition = FormStartPosition.CenterScreen;
 
+        _markdown = new MarkdownYazici(rtbSohbet);
         ArayuzuOlustur();
         OlaylariBagla();
     }
@@ -209,12 +212,15 @@ public class MainForm : Form
         _iptalKaynagi = new CancellationTokenSource();
         bool cevapBasladi = false;
 
+        int cevapBaslangici = 0;
+
         // Cevabın parçaları geldikçe sohbet alanına eklenir (bot yazıyormuş gibi görünür)
         void ParcaGeldi(string parca)
         {
             if (!cevapBasladi)
             {
                 MesajBasligiYaz($"Bot ({_servis.Model})", RenkBot);
+                cevapBaslangici = rtbSohbet.TextLength;
                 cevapBasladi = true;
             }
             MetinEkle(parca, Color.Black);
@@ -223,8 +229,20 @@ public class MainForm : Form
         try
         {
             // await: cevap beklenirken arayüz donmaz; Durdur düğmesi çalışır
-            await _servis.MesajGonderAsync(metin, ParcaGeldi, _iptalKaynagi.Token);
-            MetinEkle("\n\n", Color.Black);
+            ChatMesaji cevap = await _servis.MesajGonderAsync(metin, ParcaGeldi, _iptalKaynagi.Token);
+
+            // Akış bitince ham metin, biçimlendirilmiş (Markdown) hâliyle değiştirilir
+            if (!cevapBasladi)
+            {
+                MesajBasligiYaz($"Bot ({_servis.Model})", RenkBot);
+                cevapBaslangici = rtbSohbet.TextLength;
+            }
+            rtbSohbet.Select(cevapBaslangici, rtbSohbet.TextLength - cevapBaslangici);
+            rtbSohbet.ReadOnly = false;
+            rtbSohbet.SelectedText = "";
+            rtbSohbet.ReadOnly = true;
+            _markdown.Yaz(cevap.Icerik);
+            MetinEkle(rtbSohbet.Text.EndsWith("\n") ? "\n" : "\n\n", Color.Black); // kod bloğuyla bittiyse fazla boşluk bırakma
             Durum($"Cevap alındı ({_sure.Elapsed.TotalSeconds:0.0} sn).");
         }
         catch (OperationCanceledException)
@@ -343,7 +361,9 @@ public class MainForm : Form
             {
                 bool kullanici = m.Rol == ChatMesaji.RolKullanici;
                 MesajBasligiYaz(kullanici ? "Sen" : "Bot", kullanici ? RenkKullanici : RenkBot, m.Zaman);
-                MetinEkle(m.Icerik + "\n\n", Color.Black);
+                if (kullanici) MetinEkle(m.Icerik, Color.Black);
+                else _markdown.Yaz(m.Icerik);
+                MetinEkle("\n\n", Color.Black);
             }
             BaglamiGuncelle();
             Durum("Sohbet dosyadan yüklendi.");
