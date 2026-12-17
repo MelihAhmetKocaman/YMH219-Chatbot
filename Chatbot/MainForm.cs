@@ -146,7 +146,8 @@ public class MainForm : Form
         Ayarlar ayarlar = AyarDeposu.Yukle(out string uyari);
         _servis = new ChatServisi(ayarlar.OllamaAdresi)
         {
-            SistemTalimati = (cmbRol.SelectedItem as BotRolu)?.Talimat
+            SistemTalimati = (cmbRol.SelectedItem as BotRolu)?.Talimat,
+            Model = ayarlar.VarsayilanModel // Liste alınamazsa da bu modelle denenir
         };
         if (uyari != null) HataYaz(uyari);
 
@@ -183,6 +184,12 @@ public class MainForm : Form
         {
             Durum("Ollama'ya bağlanılamadı.");
             HataYaz(ex.Message);
+            // Liste alınamadıysa ayarlardaki modeli göster; sunucu açılınca ↻ ile liste yenilenebilir
+            if (cmbModel.Items.Count == 0 && !string.IsNullOrWhiteSpace(_servis.Model))
+            {
+                cmbModel.Items.Add(_servis.Model);
+                cmbModel.SelectedIndex = 0;
+            }
             if (!sessiz)
                 MessageBox.Show(this, ex.Message, "Bağlantı hatası", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
@@ -211,8 +218,8 @@ public class MainForm : Form
         MesguliyetAyarla(true);
         _iptalKaynagi = new CancellationTokenSource();
         bool cevapBasladi = false;
-
         int cevapBaslangici = 0;
+        string hataMesaji = null;
 
         // Cevabın parçaları geldikçe sohbet alanına eklenir (bot yazıyormuş gibi görünür)
         void ParcaGeldi(string parca)
@@ -255,8 +262,7 @@ public class MainForm : Form
         {
             if (cevapBasladi) MetinEkle("\n", Color.Black);
             HataYaz(ex.Message + "\n(Bu mesaj sohbet geçmişine eklenmedi; tekrar gönderebilirsiniz.)");
-            Durum("Hata: " + ex.Message.Split('\n')[0]);
-            MessageBox.Show(this, ex.Message, "Mesaj gönderilemedi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            hataMesaji = ex.Message;
             txtMesaj.Text = metin; // Kullanıcı tekrar yazmak zorunda kalmasın
         }
         finally
@@ -265,8 +271,16 @@ public class MainForm : Form
             _iptalKaynagi = null;
             MesguliyetAyarla(false);
             BaglamiGuncelle();
-            txtMesaj.Focus();
         }
+
+        // Mesaj kutusu, arayüz normal duruma döndükten sonra gösterilir
+        if (hataMesaji != null)
+        {
+            Durum("Hata: " + hataMesaji.Split('\n')[0]);
+            MessageBox.Show(this, hataMesaji, "Mesaj gönderilemedi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        txtMesaj.Focus();
+        txtMesaj.SelectionStart = txtMesaj.TextLength;
     }
 
     private void KomutCalistir(string komut)
